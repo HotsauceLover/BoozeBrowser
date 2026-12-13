@@ -122,10 +122,10 @@ function savedDrinkNames(markup){
 
 test('Alpha identity agrees across title, status and JSON export',()=>{
   const e=environment();const backup=e.a.backupPayload();
-  assert.match(html,/<title>[^<]*Alpha 5<\/title>/);
-  assert.equal(backup.version,'v0.5.0-alpha.5');
+  assert.match(html,/<title>[^<]*Alpha 6<\/title>/);
+  assert.equal(backup.version,'v0.5.0-alpha.6');
   assert.equal(backup.build,'Build '+backup.version);
-  assert.match(e.e.app.innerHTML,/Build v0\.5\.0-alpha\.5/);
+  assert.match(e.e.app.innerHTML,/Build v0\.5\.0-alpha\.6/);
 });
 test('search ranks exact names, prefixes, and partial matches in saved order within each group',()=>{
   const archive=['Whiskey Sour','Sour Cherry','SOUR','Pisco Sour','Sour Apple','Sour','Gimlet'];

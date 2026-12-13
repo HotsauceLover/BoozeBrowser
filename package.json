@@ -1,0 +1,11 @@
+{
+  "name": "boozebrowser",
+  "private": true,
+  "scripts": {
+    "test": "node --test tests/regression.test.cjs",
+    "test:browser": "playwright test tests/browser.spec.cjs --reporter=list"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.0"
+  }
+}

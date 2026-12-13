@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
-  <title>Bradley's BoozeBrowser v0.5 Alpha 5</title>
+  <title>Bradley's BoozeBrowser v0.5 Alpha 6</title>
   <style>
     :root{
       --bg:#03050b; --panel:#090c16; --panel2:#0e1020; --chrome:#b8b8b8; --chromeDark:#787878;
@@ -161,6 +161,15 @@
   @media (max-height:460px){
     .content{padding-bottom:10px}
     .desktop-icons{display:flex;width:auto}
+  }
+  /* Keep results usable when the mobile keyboard shrinks the viewport.
+     Use height so dismissing the keyboard restores the layout even with focus. */
+  @media (max-width:520px) and (max-height:500px){
+    .screen-home .logo,
+    .browser:has(> .screen-home) > .toolbar,
+    .screen-home ~ .statusbar,
+    .screen-home ~ .screen-footer{display:none}
+    .screen-home .search-row{margin-bottom:6px}
   }
 </style>
 </head>
@@ -340,7 +349,7 @@
     activateDraft(draft || makeDraft('full',drinkId,drink),{instant:true});
   }
   migrateLegacyDrafts();
-  const BUILD_VERSION='v0.5.0-alpha.5';
+  const BUILD_VERSION='v0.5.0-alpha.6';
   const BUILD_LABEL='Build '+BUILD_VERSION;
   function setStatus(msg){state.status=msg||BUILD_LABEL;}
   function titleFor(screen){ if(screen==='add' && isEditingForm()) return 'Edit Drink'; return ({home:'Saved Drinks',discover:'Discover',quick:'Quick Add',add:'Add Drink',detail:'Drink Detail',bartender:'Show Bartender',favorites:'Favorites',backup:'Backup & Export',placeholder:'Choose Placeholder',loading:'Loading...',closed:'Closed'})[screen]||'Saved Drinks';}

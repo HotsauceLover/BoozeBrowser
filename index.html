@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
-  <title>Bradley's BoozeBrowser v0.5 Alpha 6</title>
+  <title>Bradley's BoozeBrowser v0.5 Alpha 7</title>
   <style>
     :root{
       --bg:#03050b; --panel:#090c16; --panel2:#0e1020; --chrome:#b8b8b8; --chromeDark:#787878;
@@ -171,10 +171,21 @@
     .screen-home ~ .screen-footer{display:none}
     .screen-home .search-row{margin-bottom:6px}
   }
+  #drinkSearch{min-width:0}
+  #filterButton{padding-inline:9px}
+  #filterButton.active-filter{border-color:var(--cyan);color:var(--cyan)}
+  #savedFilters{color:var(--text);width:min(360px,calc(100% - 28px));margin:auto}
+  #savedFilters::backdrop{background:rgba(0,0,0,.75)}
+  #savedFilters h2{font-size:18px;margin:0 0 12px}
+  #savedFilters .full{margin-top:9px;width:100%}
+  .filter-check{display:flex;gap:9px;align-items:center;min-height:42px}
+  .filter-check input{width:19px;height:19px;accent-color:var(--hot)}
+  .filter-summary{font-size:12px;overflow-wrap:anywhere;margin:4px 0 8px}
 </style>
 </head>
 <body>
   <div id="app"></div>
+  <dialog class="modal-box" id="savedFilters" aria-labelledby="filterTitle"></dialog>
   <div id="desktop-view" hidden>
     <div class="desktop">
       <div class="desktop-icons">
@@ -207,7 +218,56 @@
     {id:'d2',name:'Old Fashioned',baseSpirit:'Whiskey / Bourbon',ingredients:'Bourbon\nSimple Syrup\nAngostura Bitters\nOrange Peel',measurements:'2 oz\n0.25 oz\n2 dashes\n1',instructions:'Stir over ice and strain into a rocks glass.',garnish:'Orange peel',glass:'Rocks Glass',whereTried:'Home',rating:4,notes:'Classic.',favorite:false,recipeNeededLater:false,imageType:'placeholder',placeholderType:'spirit',placeholderId:'whiskey',flavor:'Classic',createdAt:Date.now()-200000,updatedAt:Date.now()-90000,lastOpenedAt:Date.now()-4000},
     {id:'d3',name:'Espresso Martini',baseSpirit:'Vodka',ingredients:'Vodka\nCoffee Liqueur\nEspresso\nSimple Syrup',measurements:'1.5 oz\n0.75 oz\n1 oz\n0.25 oz',instructions:'Shake hard with ice and strain into a coupe.',garnish:'Three coffee beans',glass:'Coupe',whereTried:'Moon Palms Bar',rating:4,notes:'Strong & smooth.',favorite:true,recipeNeededLater:false,imageType:'placeholder',placeholderType:'color',placeholderId:'brown',flavor:'Strong & Smooth',createdAt:Date.now()-100000,updatedAt:Date.now()-80000,lastOpenedAt:0}
   ];
-  let state={screen:'home',previousScreen:'home',history:[],loading:null,selectedId:'d1',search:'',draft:null,hasUnsaved:false,draftsOpen:false};
+  const sortLabels={relevance:'Relevance',name:'A–Z',rating:'Highest rated',newest:'Newest first'};
+  const defaultView={sort:'relevance',spirit:'',minimum:0,favorites:false,unfinished:false};
+  const spiritKey=d=>(d.baseSpirit||'').trim().toLowerCase();
+  function viewSummary(){
+    const v=state.view;
+    return [v.spirit, v.minimum && v.minimum+'★+', v.favorites && 'Favorites',
+      v.unfinished && 'Unfinished', v.sort!=='relevance' && sortLabels[v.sort]].filter(Boolean);
+  }
+  function savedMatches(archive,query){
+    const v=state.view;
+    const filtered=archive.filter(d=>
+      (!v.spirit || spiritKey(d)===v.spirit) && (!v.minimum || d.rating>=v.minimum) &&
+      (!v.favorites || d.favorite) && (!v.unfinished || isIncomplete(d)));
+    const matches=searchByName(filtered,query);
+    if(v.sort==='name') matches.sort((a,b)=>a.name.localeCompare(b.name,undefined,{sensitivity:'base'}));
+    if(v.sort==='rating') matches.sort((a,b)=>(b.rating||0)-(a.rating||0));
+    if(v.sort==='newest') matches.sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
+    return matches;
+  }
+  function openFilters(){
+    const dialog=document.getElementById('savedFilters');
+    const v=state.view;
+    const spiritsByKey=new Map();
+    for(const d of drinks()){
+      if(spiritKey(d)) spiritsByKey.set(spiritKey(d),d.baseSpirit.trim());
+    }
+    if(v.spirit && !spiritsByKey.has(v.spirit)) spiritsByKey.set(v.spirit,v.spirit);
+    const option=([key,label],current)=>`<option value="${esc(key)}" ${key===current?'selected':''}>${esc(label)}</option>`;
+    dialog.innerHTML=`<form onsubmit="event.preventDefault();BB.applyFilters(this)">
+      <h2 class="cyan mono" id="filterTitle">Filter &amp; sort</h2>
+      <div class="field"><label for="sortOrder">Sort by</label><select id="sortOrder" name="sort">
+        ${Object.entries(sortLabels).map(pair=>option(pair,v.sort)).join('')}</select></div>
+      <div class="field"><label for="spiritFilter">Base spirit</label><select id="spiritFilter" name="spirit">
+        <option value="">Any spirit</option>${[...spiritsByKey].sort(([a],[b])=>a.localeCompare(b)).map(pair=>option(pair,v.spirit)).join('')}</select></div>
+      <div class="field"><label for="minRating">Minimum rating</label><select id="minRating" name="minimum">
+        <option value="0">Any rating</option>${[5,4,3,2,1].map(n=>option([n,n===5?'5 stars':n+'★ and up'],v.minimum)).join('')}</select></div>
+      <label class="filter-check"><input type="checkbox" name="favorites" ${v.favorites?'checked':''}> Favorites only</label>
+      <label class="filter-check"><input type="checkbox" name="unfinished" ${v.unfinished?'checked':''}> Unfinished recipes only</label>
+      <div class="actions"><button type="button" class="retro-btn grey" onclick="BB.resetFilters()">Reset filters &amp; sort</button>
+        <button type="button" class="retro-btn grey" onclick="this.closest('dialog').close()">Cancel</button></div>
+      <button class="retro-btn full">Apply</button></form>`;
+    dialog.showModal();
+  }
+  function setView(view){
+    state.view=view;
+    document.getElementById('savedFilters')?.close();
+    BB.search(state.search);
+    document.getElementById('filterButton')?.classList.toggle('active-filter',viewSummary().length>0);
+  }
+  let state={view:defaultView,screen:'home',previousScreen:'home',history:[],loading:null,selectedId:'d1',search:'',draft:null,hasUnsaved:false,draftsOpen:false};
   const $app=document.getElementById('app'), $toast=document.getElementById('toast'), $modal=document.getElementById('modal');
   const $desktop=document.getElementById('desktop-view');
   const spirits=[['vodka','🍸','Vodka'],['gin','🥂','Gin'],['rum','🥃','Rum'],['tequila','🍹','Tequila'],['whiskey','🥃','Whiskey'],['scotch','🥃','Scotch'],['brandy','🍷','Brandy'],['mezcal','🔥','Mezcal'],['liqueur','🍾','Liqueur'],['coffee','☕','Coffee'],['nonalcoholic','🧃','Non-Alcoholic']];
@@ -349,7 +409,7 @@
     activateDraft(draft || makeDraft('full',drinkId,drink),{instant:true});
   }
   migrateLegacyDrafts();
-  const BUILD_VERSION='v0.5.0-alpha.6';
+  const BUILD_VERSION='v0.5.0-alpha.7';
   const BUILD_LABEL='Build '+BUILD_VERSION;
   function setStatus(msg){state.status=msg||BUILD_LABEL;}
   function titleFor(screen){ if(screen==='add' && isEditingForm()) return 'Edit Drink'; return ({home:'Saved Drinks',discover:'Discover',quick:'Quick Add',add:'Add Drink',detail:'Drink Detail',bartender:'Show Bartender',favorites:'Favorites',backup:'Backup & Export',placeholder:'Choose Placeholder',loading:'Loading...',closed:'Closed'})[screen]||'Saved Drinks';}
@@ -458,17 +518,20 @@
   }
   function homeListHTML(){
     const query=state.search.trim().toLowerCase();
-    const matches=searchByName(drinks(),query);
+    const matches=savedMatches(drinks(),query);
+    const summary=viewSummary();
     let recentSection='';
-    if(!query){
+    if(!query && !summary.length){
       const recentLinks=recentDrinks().map(d=>`🍹 <button class="heart small" style="font-size:12px;color:white" onclick="BB.open('${d.id}')">${esc(d.name)}</button>`).join('<br>');
       recentSection=`<div class="section"><div class="section-title">Recently Opened:</div><div class="recent-list">${recentLinks||'No drinks opened yet.'}</div></div>`;
     }
-    return `${recentSection}<div class="section-title">Saved Drinks (${matches.length})</div>${matches.map(card).join('')||'<div class="section">No saved drinks match that search.</div>'}`;
+    const active=summary.length?`<div class="filter-summary cyan">${esc(summary.join(' · '))}</div>`:'';
+    const empty=summary.length?'<div class="section">No matching drinks.<button class="retro-btn full" onclick="BB.resetFilters()">Reset filters &amp; sort</button></div>':'<div class="section">No saved drinks match that search.</div>';
+    return `${recentSection}${active}<div class="section-title">Saved Drinks (${matches.length})</div>${matches.map(card).join('')||empty}`;
   }
   function home(){
     const footer=`<div class="actions"><button class="retro-btn" onclick="BB.startAdd()">＋ Add Drink</button><button class="retro-btn" onclick="BB.startQuick()">⚡ Quick Add</button></div>`;
-    return shell(`<div class="home-static"><div class="logo"><div class="logo-mark">🍸</div><div><div class="logo-text"><b>Bradley's</b><br>BoozeBrowser</div><div class="tagline">Your personal cocktail notebook.</div></div></div><div class="search-row"><input id="drinkSearch" value="${esc(state.search)}" oninput="BB.search(this.value)" placeholder="Search your saved drinks..." autocomplete="off" autocapitalize="off" spellcheck="false"/><button id="clearSearchBtn" class="retro-btn grey" type="button" onclick="BB.clearSearch()" style="display:${state.search?'inline-block':'none'}">Clear</button></div></div>
+    return shell(`<div class="home-static"><div class="logo"><div class="logo-mark">🍸</div><div><div class="logo-text"><b>Bradley's</b><br>BoozeBrowser</div><div class="tagline">Your personal cocktail notebook.</div></div></div><div class="search-row"><input id="drinkSearch" value="${esc(state.search)}" oninput="BB.search(this.value)" placeholder="Search your saved drinks..." autocomplete="off" autocapitalize="off" spellcheck="false"/><button id="clearSearchBtn" class="retro-btn grey" type="button" onclick="BB.clearSearch()" style="display:${state.search?'inline-block':'none'}">Clear</button><button id="filterButton" class="retro-btn ${viewSummary().length?'active-filter':''}" aria-haspopup="dialog" onclick="BB.openFilters()">Filters</button></div></div>
       <div class="home-scroll">${draftSummaryHTML()}<div id="homeResults">${homeListHTML()}</div></div>`,'saved',footer);
   }
   function formImageHTML(fields,quick=false){
@@ -744,6 +807,12 @@
       setMinimized(false);
       navigate(to,{skipUnsaved:true});
     },
+    openFilters,
+    resetFilters:()=>setView(defaultView),
+    applyFilters:form=>{
+      const f=Object.fromEntries(new FormData(form).entries());
+      setView({sort:f.sort,spirit:f.spirit,minimum:Number(f.minimum),favorites:!!f.favorites,unfinished:!!f.unfinished});
+    },
     search:v=>{
       state.search=v;
       const clearBtn=document.getElementById('clearSearchBtn');
@@ -951,6 +1020,8 @@
       }
       for(const draft of drafts) localStorage.removeItem(DRAFT_PREFIX+draft.id);
       localStorage.removeItem(RECENT_KEY);
+      state.view=defaultView;
+      state.search='';
       state.selectedId=incoming[0]?.id;
       BB.keepEditing();
       toast(`JSON backup imported: ${incoming.length} drinks`);

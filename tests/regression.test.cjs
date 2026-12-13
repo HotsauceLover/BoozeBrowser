@@ -122,10 +122,10 @@ function savedDrinkNames(markup){
 
 test('Alpha identity agrees across title, status and JSON export',()=>{
   const e=environment();const backup=e.a.backupPayload();
-  assert.match(html,/<title>[^<]*Alpha 6<\/title>/);
-  assert.equal(backup.version,'v0.5.0-alpha.6');
+  assert.match(html,/<title>[^<]*Alpha 7<\/title>/);
+  assert.equal(backup.version,'v0.5.0-alpha.7');
   assert.equal(backup.build,'Build '+backup.version);
-  assert.match(e.e.app.innerHTML,/Build v0\.5\.0-alpha\.6/);
+  assert.match(e.e.app.innerHTML,/Build v0\.5\.0-alpha\.7/);
 });
 test('search ranks exact names, prefixes, and partial matches in saved order within each group',()=>{
   const archive=['Whiskey Sour','Sour Cherry','SOUR','Pisco Sour','Sour Apple','Sour','Gimlet'];
@@ -643,4 +643,44 @@ if(process.env.BOOZEBROWSER_BACKUP_PATH)test('supplied user backup restores with
   const backup=JSON.parse(fs.readFileSync(process.env.BOOZEBROWSER_BACKUP_PATH,'utf8'));
   const e=environment([]);importBackup(e,backup);assert.equal(e.a.state.pendingImportReview.issues.length,0);e.c.BB.confirmImport();
   assert.deepEqual(plain(e.a.drinks()),backup.drinks);
+});
+
+function filterSaved(e,choices){
+  e.c.BB.applyFilters({values:{sort:'relevance',spirit:'',minimum:'0',...choices}});
+  return savedDrinkNames(e.e.homeResults.innerHTML);
+}
+
+test('combined filters respect spirit casing, missing spirits and both incomplete flags',()=>{
+  const target={...original,baseSpirit:'  RUM ',recipeNeededLater:true};
+  const e=environment([target,incomplete,{...target,id:'missing',baseSpirit:''},
+    {...target,id:'low',rating:3},{...target,id:'done',recipeNeededLater:false}]);
+  assert.deepEqual(filterSaved(e,{spirit:'rum',minimum:'4',favorites:'on',unfinished:'on'}),[target.name]);
+  assert.doesNotMatch(e.e.homeResults.innerHTML,/Recently Opened/);
+  assert.equal(filterSaved(e,{unfinished:'on'}).length,4);
+});
+
+test('explicit sorting keeps the search subset and never reorders the archive',()=>{
+  const seed=['Rum Punch','Rum','Apple Rum','Tea'].map((name,i)=>({
+    ...original,name,id:'sort'+i,rating:[5,2,4,5][i],createdAt:[10,30,20,40][i]
+  }));
+  const e=environment(seed);
+  e.c.BB.search('Rum');
+  assert.deepEqual(filterSaved(e,{sort:'name'}),['Apple Rum','Rum','Rum Punch']);
+  assert.deepEqual(filterSaved(e,{sort:'rating'}),['Rum Punch','Apple Rum','Rum']);
+  assert.deepEqual(filterSaved(e,{sort:'newest'}),['Rum','Apple Rum','Rum Punch']);
+  e.c.BB.resetFilters();
+  assert.deepEqual(savedDrinkNames(e.e.homeResults.innerHTML),['Rum','Rum Punch','Apple Rum']);
+  assert.deepEqual(plain(e.a.drinks()),seed);
+});
+
+test('Clear keeps filters and Reset keeps the search text',()=>{
+  const e=environment();
+  e.c.BB.search('Incomplete');
+  assert.deepEqual(filterSaved(e,{favorites:'on'}),[]);
+  assert.match(e.e.homeResults.innerHTML,/Reset filters/);
+  e.c.BB.clearSearch();
+  assert.deepEqual(savedDrinkNames(e.e.homeResults.innerHTML),[original.name]);
+  e.c.BB.search('Incomplete');
+  e.c.BB.resetFilters();
+  assert.deepEqual(savedDrinkNames(e.e.homeResults.innerHTML),[incomplete.name]);
 });

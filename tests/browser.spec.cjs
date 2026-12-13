@@ -118,3 +118,48 @@ test('short mobile viewport leaves space to scroll and restores the layout on re
   await button(page, 'Clear').tap();
   await expect(search).toHaveValue('');
 });
+
+test('filters combine with search and survive opening a drink and going back', async ({ page }) => {
+  const search = page.locator('#drinkSearch');
+  await search.fill('a');
+  await button(page, 'Filters').tap();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Sort by').selectOption('name');
+  await dialog.getByLabel('Minimum rating').selectOption('4');
+  await dialog.getByLabel('Favorites only').check();
+  await button(dialog, 'Apply').tap();
+  await expect(names(page)).toHaveText(['Espresso Martini', 'Spicy Pineapple Margarita']);
+  await button(page.locator('.drink-card').first(), 'Open').tap();
+  await expect(page.getByRole('heading', { name: 'Espresso Martini' })).toBeVisible();
+  await button(page, '←').tap();
+  await expect(search).toHaveValue('a');
+  await expect(names(page)).toHaveText(['Espresso Martini', 'Spicy Pineapple Margarita']);
+  await button(page, 'Filters').tap();
+  await dialog.getByLabel('Base spirit').selectOption('vodka');
+  await button(dialog, 'Cancel').tap();
+  await expect(names(page)).toHaveCount(2);
+  await button(page, 'Filters').tap();
+  await dialog.getByLabel('Base spirit').selectOption('vodka');
+  await button(dialog, 'Apply').tap();
+  await expect(names(page)).toHaveText(['Espresso Martini']);
+  await search.fill('old');
+  await button(page, 'Reset filters & sort').tap();
+  await expect(names(page)).toHaveText(['Old Fashioned']);
+  await expect(search).toHaveValue('old');
+});
+
+test('a Quick Add without a spirit stays visible under Unfinished on narrow phones', async ({ page }) => {
+  await saveQuick(page, 'Late Night');
+  await page.locator('#drinkSearch').fill('night');
+  await page.setViewportSize({ width: 360, height: 340 });
+  await expect(button(page, 'Filters')).toBeInViewport({ ratio: 1 });
+  await button(page, 'Filters').tap();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Unfinished recipes only').check();
+  await button(dialog, 'Apply').tap();
+  await button(page, 'Clear').tap();
+  await expect(names(page)).toHaveText(['Late Night']);
+  await button(page, 'Filters').tap();
+  await button(dialog, 'Reset filters & sort').tap();
+  await expect(names(page)).toHaveCount(4);
+});
